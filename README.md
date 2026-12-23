@@ -177,5 +177,14 @@ were verified by reproducing the behaviour, not taken from model output alone.
 **Playwright + axe**, and uploads JUnit reports, the Playwright HTML report, traces, and failure
 screenshots.
 
-Green CI run for the final commit: <!-- TODO: paste the Actions run URL for your final commit here -->
+**Green CI run:** https://github.com/RegunathanS/qa-sample-app/actions/runs/51342106341 (commit `617135d`)
+
+| Job | Result |
+| :--- | :--- |
+| Lint & typecheck (`ruff`, `eslint`, `tsc --noEmit`) | pass |
+| Scanner + API tests (`pytest`, incl. direct-SQLite via `DB_PATH`) | 148 passed, 15 xfailed, 0 skipped |
+| E2E + axe (Playwright) | 22 passed |
+
+The 15 `xfailed` are the strict bug pins for BUG-01 … BUG-15: each asserts the spec, fails on the
+confirmed defect, and will break the build the moment the defect is fixed.
 
