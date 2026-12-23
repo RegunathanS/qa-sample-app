@@ -188,11 +188,15 @@ screenshots.
 
 **Green CI run:** https://github.com/RegunathanS/qa-sample-app/actions/runs/51342106341 (commit `617135d`)
 
-| Job | Result |
-| :--- | :--- |
-| Lint & typecheck (`ruff`, `eslint`, `tsc --noEmit`) | pass |
-| Scanner + API tests (`pytest`, incl. direct-SQLite via `DB_PATH`) | 148 passed, 15 xfailed, 0 skipped |
-| E2E + axe (Playwright) | 22 passed |
+| Job | Result | Duration |
+| :--- | :--- | :--- |
+| Lint & typecheck (`ruff`, `eslint`, `tsc --noEmit`) | pass | 17s |
+| Scanner + API tests (`pytest`, incl. direct-SQLite via `DB_PATH`) | 148 passed, 15 xfailed, 0 skipped | 1m 32s |
+| E2E + axe (Playwright) | 22 passed | 1m 43s |
+
+Full run: **~1m 45s** wall clock (jobs run in parallel), of which only **74s** is tests actually
+executing — 13.7s scanner, 29.3s API/SQL, 31.2s Playwright + axe. The remainder is the Docker
+build, `npm ci`, and the Chromium download. Cheap enough to gate every pull request.
 
 The 15 `xfailed` are the strict bug pins for BUG-01 … BUG-15: each asserts the spec, fails on the
 confirmed defect, and will break the build the moment the defect is fixed.
