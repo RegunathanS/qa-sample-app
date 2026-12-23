@@ -146,15 +146,24 @@ not env-driven: it names which fixture is which, and is test structure rather th
   (`429` after `401`s) is not weakened to accommodate the leftover state.
 - CI runs the SUT via Docker Compose on `ubuntu-latest` with Python 3.12 / Node 20.
 
-## Time per part (focused effort — adjust to your actual)
-| Part | Est. |
+## Time per part
+Actual wall-clock, across two sessions on 23 Dec 2026 (14:16–16:45 and 17:50–18:55).
+
+| Part | Actual |
 | :--- | :--- |
-| Spec study + SUT exploration | ~1.0 h |
-| Scanner suite (spec A/B) | ~1.5 h |
-| API/security/SQL suite (spec C) | ~2.0 h |
-| E2E + axe suite (spec D) | ~2.0 h |
-| Docs (test plan, bug reports, release memo) | ~1.0 h |
-| CI workflow + lint setup | ~0.5 h |
+| Spec study, SUT setup & exploration | ~1.4 h |
+| Scanner suite (spec A/B) | ~0.3 h |
+| API / security / SQL suite (spec C) | ~0.2 h |
+| E2E + axe suite (spec D) | ~0.2 h |
+| Docs (test plan, bug reports, release memo, README) | ~0.6 h |
+| CI workflow + lint setup | ~0.1 h |
+| Portability & re-runnability hardening, green CI | ~1.1 h |
+| **Total** | **~3.9 h** |
+
+Most of the first session went on reading the spec and the SUT; once the expected results were
+pinned down, the suites themselves came together quickly with AI assistance (see below). The last
+session was spent making the suite survive a cold machine — OS-portable SQL fixtures, a
+re-runnable rate-limit test, env-supplied credentials — and getting CI actually green.
 
 ## AI usage
 Per the ground rules ("AI coding assistants are allowed; state where you used them"), I used
