@@ -52,7 +52,13 @@ jobs:
         run: pip install -r requirements-test.txt
 
       - name: Start SUT (DB bind-mounted for direct-SQL tests)
-        run: docker compose -f docker-compose.yml -f docker-compose.sqltests.yml up -d --build --wait
+        run: |
+          # The API container runs as non-root (uid 999 "appuser"). A bind mount
+          # shadows the image's `chown /var/lib/minigauntlet`, so the host dir must
+          # be writable by that uid or the SUT dies with PermissionError on start.
+          mkdir -p .tmp/mg
+          chmod 777 .tmp/mg
+          docker compose -f docker-compose.yml -f docker-compose.sqltests.yml up -d --build --wait
 
       - name: Scanner unit tests (moto)
         run: |

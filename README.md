@@ -97,6 +97,7 @@ pytest tests/scanner
 pytest tests/api                     # SQL tests auto-skip unless DB_PATH is set
 
 # 3b. Direct-SQLite tests (cross-platform) — opt-in DB bind mount:
+mkdir -p .tmp/mg && chmod 777 .tmp/mg   # API runs as uid 999; bind mount shadows the image chown
 docker compose -f docker-compose.yml -f docker-compose.sqltests.yml up -d --build --wait
 DB_PATH="$(pwd)/.tmp/mg/scans.db" pytest tests/api -m sql
 
