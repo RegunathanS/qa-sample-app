@@ -8,3 +8,17 @@ dist/
 *.db-wal
 *.db-shm
 .DS_Store
+.tmp/
+
+# IDE + build artifacts
+.idea/
+*.tsbuildinfo
+
+# Secrets / local env (never commit)
+.env
+.env.*
+*.env
+
+# Assignment brief (not a deliverable; fork is public)
+assignment/
+.ruff_cache/

@@ -1,0 +1,9 @@
+# OPTIONAL local override: bind-mounts the SUT database directory to the host so
+# the direct-SQLite tests (tests/api/test_sql.py, DB_PATH) can read it.
+# Does NOT modify backend/, frontend/, or data/. Use with:
+#   docker compose up -d --build --wait      (override is auto-merged)
+#   DB_PATH=$(pwd)/.tmp/mg/scans.db pytest tests/api -m sql
+services:
+  api:
+    volumes:
+      - ./.tmp/mg:/var/lib/minigauntlet

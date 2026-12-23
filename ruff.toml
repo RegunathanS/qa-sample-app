@@ -1,0 +1,8 @@
+# Lint config for the QA suite (tests/ only; the SUT is not modified).
+line-length = 120
+
+[lint]
+select = ["E", "F", "I", "RUF"]
+# E402: tests use importorskip() before importing optional deps (moto/jsonschema).
+# E501: long parametrized rows / credential tables are clearer unwrapped.
+ignore = ["E402", "E501"]

@@ -1,0 +1,8 @@
+# QA suite dependencies (install into .venv; the SUT itself is run via Docker Compose).
+# pip install -r requirements-test.txt
+pytest>=8.0,<9
+pytest-xdist>=3.5         # parallel: pytest -n auto
+httpx>=0.27              # black-box API client (spec section C)
+jsonschema>=4.21         # inventory snapshot schema validation
+boto3>=1.34              # AWS SDK, used only under moto
+moto[s3,ec2,iam]>=5.0    # @mock_aws for aws_collector.py tests

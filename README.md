@@ -55,3 +55,126 @@ All accounts, keys, and TOTP secrets below are local staging test values only.
 
 - `data/acme_inventory.json` and `data/globex_inventory.json` are mounted read-only into the API container (`/app/data`). Do not modify the shipped snapshots when evaluating expected results.
 - `backend/app/aws_collector.py` provides `collect_aws_account(...)`, an adapter that translates `boto3` S3, EC2, and IAM responses into the Mini Gauntlet snapshot schema so you can run mocked AWS tests with `moto`.
+
+---
+
+# QA Submission — Automated Test Suite
+
+Black-box QA suite for Mini Gauntlet. `backend/`, `frontend/`, and `data/` are left
+**unmodified**; only scanner/collector unit tests import `app.checks` / `app.aws_collector`,
+as the assignment permits. Spec-correct assertions that fail on a confirmed defect are pinned
+with `@pytest.mark.xfail(strict=True, reason="BUG-XX")` (pytest) or `test.fail()` (Playwright),
+so CI stays green while each defect stays documented and will re-break the build once fixed.
+
+- **Test plan:** [`TEST_PLAN.md`](TEST_PLAN.md)
+- **Defects (15 found):** [`BUG_REPORTS.md`](BUG_REPORTS.md)
+- **Go/No-Go:** [`RELEASE_RECOMMENDATION.md`](RELEASE_RECOMMENDATION.md) → **NO-GO**
+
+## Layout
+```
+tests/
+  scanner/   pytest + moto  — check engine & scoring (spec A/B)       [may import app.*]
+  api/       pytest + httpx — HTTP contract, incl. direct SQLite       [black-box]
+  e2e/       Playwright + @axe-core/playwright — dashboard (spec D)     [black-box]
+pytest.ini · ruff.toml · requirements-test.txt · docker-compose.sqltests.yml (opt-in DB mount)
+.github/workflows/ci.yml
+```
+
+## Setup & commands for each suite
+
+```bash
+# 0. Start the SUT (required for API + E2E)
+docker compose up -d --build --wait
+
+# 1. Python test deps (into a venv)
+python -m venv .venv && . .venv/Scripts/activate   # Windows; use .venv/bin/activate on macOS/Linux
+pip install -r requirements-test.txt
+
+# 2. Scanner unit + moto tests (no server needed)
+pytest tests/scanner
+
+# 3. API / security / SQL tests (black-box; server must be up)
+pytest tests/api                     # SQL tests auto-skip unless DB_PATH is set
+
+# 3b. Direct-SQLite tests (cross-platform) — opt-in DB bind mount:
+docker compose -f docker-compose.yml -f docker-compose.sqltests.yml up -d --build --wait
+DB_PATH="$(pwd)/.tmp/mg/scans.db" pytest tests/api -m sql
+
+# 4. E2E + accessibility (Playwright + axe)
+cd tests/e2e
+npm ci && npx playwright install chromium
+npx playwright test                  # HTML report: npx playwright show-report
+
+# 5. Lint / typecheck (what CI runs)
+ruff check tests/
+cd frontend && npm ci && npm run typecheck
+cd tests/e2e && npm run lint && npm run typecheck
+```
+
+## Environment overrides
+
+Endpoints (default to localhost): `API_BASE_URL`, `WEB_BASE_URL`, `DB_PATH`.
+
+Credentials are read from the environment by both the pytest and Playwright suites, one
+variable per field, so no credential is baked into a test in a form you cannot override:
+
+```
+MG_<ACCOUNT>_API_KEY   MG_<ACCOUNT>_EMAIL     MG_<ACCOUNT>_PASSWORD
+MG_<ACCOUNT>_ORG_ID    MG_<ACCOUNT>_ORG_NAME  MG_<ACCOUNT>_TOTP_SECRET
+```
+
+`<ACCOUNT>` is `ACME_ADMIN`, `ACME_VIEWER`, `GLOBEX_ADMIN` or `GLOBEX_VIEWER`. Each defaults to
+the published local staging value in the table above, so the suite runs with no configuration;
+set any variable to point the suite at a different deployment without editing a test. (`role` is
+not env-driven: it names which fixture is which, and is test structure rather than a credential.)
+
+## Assumptions
+- The staging credentials and snapshots shipped in this repo are the system under test; expected
+  scan results are derived from `data/*_inventory.json` and the written spec, never from the
+  current (buggy) runtime output.
+- The spec is the source of truth. Where the build contradicts the spec, the spec wins and the
+  deviation is filed as a bug (not accommodated by a weakened test).
+- `tests/api/test_sql.py` never attaches a reader to the SUT's live WAL database: its `read_db()`
+  fixture copies `scans.db` + `-wal` to a temp dir and queries the copy. Attaching directly used to
+  crash the SUT worker on **Windows** Docker Desktop (`disk I/O error`, mmap of the `-shm` file);
+  copying is plain file I/O, so the three tests now pass in one process on Linux, macOS and Windows.
+  They remain opt-in only because they need the DB bind mount (`DB_PATH`), not because of the OS.
+- The MFA rate-limit test drains the SUT's 60s failed-attempt window before asserting, so the suite
+  is safely re-runnable. A re-run started inside that window pauses up to ~60s on that one test
+  (it is not hung); a first/CI run costs nothing. The SUT cannot be changed, and the spec assertion
+  (`429` after `401`s) is not weakened to accommodate the leftover state.
+- CI runs the SUT via Docker Compose on `ubuntu-latest` with Python 3.12 / Node 20.
+
+## Time per part (focused effort — adjust to your actual)
+| Part | Est. |
+| :--- | :--- |
+| Spec study + SUT exploration | ~1.0 h |
+| Scanner suite (spec A/B) | ~1.5 h |
+| API/security/SQL suite (spec C) | ~2.0 h |
+| E2E + axe suite (spec D) | ~2.0 h |
+| Docs (test plan, bug reports, release memo) | ~1.0 h |
+| CI workflow + lint setup | ~0.5 h |
+
+## AI usage
+Per the ground rules ("AI coding assistants are allowed; state where you used them"), I used
+**Claude Code (Anthropic)** as a pair-programming assistant throughout. Specifically, AI assistance
+was used to:
+- read and analyse the SUT (`backend/app/*`, `frontend/src/*`, inventories) and map the spec to
+  concrete edge cases;
+- identify the planted defects and draft the `xfail`/`test.fail` regression tests that pin them;
+- scaffold and write the scanner, API, and E2E suites, the Page Objects/fixtures, the three
+  markdown deliverables, and the GitHub Actions workflow;
+- debug flaky assertions (TOTP windows, delete-dialog/cache-bleed races, strict-locator matches).
+
+Every test was executed and reviewed locally against the running SUT; I understand each assertion,
+its mapping to the spec section and bug ID, and can modify and extend the suite live. All findings
+were verified by reproducing the behaviour, not taken from model output alone.
+
+## Continuous Integration
+`.github/workflows/ci.yml` runs on every push and pull request: **lint** (`ruff`, `eslint`),
+**`tsc --noEmit`**, starts the SUT via Docker Compose, runs **pytest** (scanner + API + SQL) and
+**Playwright + axe**, and uploads JUnit reports, the Playwright HTML report, traces, and failure
+screenshots.
+
+Green CI run for the final commit: <!-- TODO: paste the Actions run URL for your final commit here -->
+

@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint & typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Ruff (QA suite)
+        run: |
+          pip install ruff
+          ruff check tests/
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Frontend typecheck (tsc --noEmit)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run typecheck
+      - name: E2E lint + typecheck (eslint, tsc --noEmit)
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+
+  pytest:
+    name: Scanner + API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install test dependencies
+        run: pip install -r requirements-test.txt
+
+      - name: Start SUT (DB bind-mounted for direct-SQL tests)
+        run: docker compose -f docker-compose.yml -f docker-compose.sqltests.yml up -d --build --wait
+
+      - name: Scanner unit tests (moto)
+        run: |
+          mkdir -p reports
+          pytest tests/scanner --junitxml=reports/scanner.xml
+
+      - name: API + SQL tests (black-box)
+        env:
+          API_BASE_URL: http://localhost:8000
+          DB_PATH: ${{ github.workspace }}/.tmp/mg/scans.db
+        run: |
+          sudo chmod -R a+rX "${{ github.workspace }}/.tmp" || true
+          pytest tests/api --junitxml=reports/api.xml
+
+      - name: SUT logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Upload pytest reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-reports
+          path: reports/
+
+      - name: Stop SUT
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.sqltests.yml down -v
+
+  e2e:
+    name: E2E + axe (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Start SUT
+        run: docker compose up -d --build --wait
+
+      - name: Install E2E deps + browser
+        working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright + axe
+        working-directory: tests/e2e
+        env:
+          WEB_BASE_URL: http://localhost:3000
+          API_BASE_URL: http://localhost:8000
+        run: npx playwright test
+
+      - name: SUT logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Upload Playwright report, traces & screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            tests/e2e/playwright-report/
+            tests/e2e/test-results/
+
+      - name: Stop SUT
+        if: always()
+        run: docker compose down -v
